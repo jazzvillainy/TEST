@@ -4,7 +4,8 @@ from .views import (
     LoginView, 
     ExamListView, 
     ExamDetailView, 
-    SubmitExamView
+    SubmitExamView,
+    SubmissionDetailView
 )
 
 urlpatterns = [
@@ -24,4 +25,7 @@ urlpatterns = [
     
     # To submit answers for grading (using UUID)
     path('exams/<uuid:exam_id>/submit/', SubmitExamView.as_view(), name='exam-submit'),
+
+    path('submissions/<uuid:pk>/', SubmissionDetailView.as_view(), name='submission-detail'),
+
 ]

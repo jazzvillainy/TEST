@@ -23,7 +23,7 @@ ai_model = genai.GenerativeModel(GEMINI_MODEL_ID)
 # CONVENTIONAL: Always import your Custom User from your local models 
 # when AUTH_USER_MODEL is swapped to avoid AttributeErrors.
 from .models import User, Exam, Question, Submission
-from .serializers import ExamSerializer, SubmissionSerializer
+from .serializers import ExamSerializer, SubmissionSerializer, SubmissionDetailSerializer
 
 # --- AUTHENTICATION VIEWS ---
 
@@ -102,6 +102,10 @@ class ExamDetailView(generics.RetrieveAPIView):
     serializer_class = ExamSerializer
     permission_classes = [AllowAny]
 
+class SubmissionDetailView(generics.RetrieveAPIView):
+    queryset = Submission.objects.all()
+    serializer_class = SubmissionDetailSerializer
+    permission_classes = [IsAuthenticated]
 
 class SubmitExamView(views.APIView):
     permission_classes = [IsAuthenticated]
