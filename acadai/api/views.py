@@ -14,8 +14,8 @@ from rest_framework.authtoken.views import ObtainAuthToken
 # Conventional: Using the specific supported model for text generation
 GEMINI_MODEL_ID = "gemini-2.5-flash-preview-09-2025"
 # The API key is provided by the execution environment
-api_key = os.environ.get("GEMINI_API_KEY")
-genai.configure(api_key="AIzaSyAedC_z53qVop7R1Vpxq8pPIidDiw_3PRo") 
+x = os.environ.get("GEMINI_API_KEY")
+genai.configure(api_key=x) 
 ai_model = genai.GenerativeModel(GEMINI_MODEL_ID)
 
 
