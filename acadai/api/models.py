@@ -1,6 +1,11 @@
 import uuid
 from django.db import models
-from django.contrib.auth.models import User
+from django.contrib.auth.models import User, AbstractUser
+
+class User(AbstractUser):
+    # Overriding the default ID with a UUID
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+
 
 class Exam(models.Model):
     # Conventional UUID setup for primary keys

@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Exam, Question, Choice, Submission
+from .models import Exam, Question, Choice, Submission, User
 
 # This allows you to edit Choices directly inside the Question page
 class ChoiceInline(admin.TabularInline):
@@ -19,3 +19,4 @@ class ExamAdmin(admin.ModelAdmin):
 admin.site.register(Exam, ExamAdmin)
 admin.site.register(Question, QuestionAdmin)
 admin.site.register(Submission)
+admin.site.register(User)
