@@ -10,16 +10,18 @@ from rest_framework.authtoken.models import Token
 from rest_framework.authtoken.views import ObtainAuthToken
 from .models import User, Exam, Question, Submission, OTP
 from .serializers import ExamSerializer, SubmissionSerializer, SubmissionDetailSerializer
-from djangomailer import sendotp
+from .djangomailer import sendotp
+from rest_framework.authtoken.serializers import AuthTokenSerializer
+from rest_framework import serializers
+from django.contrib.auth import authenticate
 
 
 # AI Configuration
 GEMINI_MODEL_ID = "gemini-2.5-flash-preview-09-2025"
 # remember the API key is provided by the execution environment different from node js
-x = os.environ.get("GEMINI_API_KEY")
-genai.configure(api_key=x) 
-ai_model = genai.GenerativeModel(GEMINI_MODEL_ID)
 
+genai.configure(api_key=os.environ.get("GEMINI_API_KEY")) 
+ai_model = genai.GenerativeModel(GEMINI_MODEL_ID)
 
 
 
@@ -27,87 +29,164 @@ ai_model = genai.GenerativeModel(GEMINI_MODEL_ID)
 
 class RegisterView(views.APIView):
     """
-    Handles user registration using the Custom UUID User model.
-    Returns the user data and an Auth Token.
+    CONVENTIONAL: Handles user registration using the Email-based Custom UUID User model.
     """
     permission_classes = [AllowAny]
 
     def post(self, request):
-        username = request.data.get('username')
+        email = request.data.get('email')
         password = request.data.get('password')
-        email = request.data.get('email', '')
-        firstname = request.data.get('firstname', '')
-        lastname = request.data.get('lastname', '')
+        firstname = request.data.get('firstname')
+        lastname = request.data.get('lastname')
 
-        if not username or not password:
+        # Validation: Ensure all Identity and Profile fields are present
+        if not email or not password:
             return Response(
-                {"error": "Username and password are required"}, 
+                {"error": "Email and password are required"}, 
                 status=status.HTTP_400_BAD_REQUEST
             )
+        
         if not firstname or not lastname:
             return Response(
-                 {"error": "first and last names required"}, 
+                {"error": "First and last names are required"}, 
                 status=status.HTTP_400_BAD_REQUEST
             )
-        
 
-        if User.objects.filter(username=username).exists():
+        # Integrity Check: Ensure the Identity hasn't already been registered
+        if User.objects.filter(email=email).exists():
             return Response(
-                {"error": "Username already taken"}, 
+                {"error": "A user with this email already exists"}, 
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # Use create_user to ensure password hashing
-        # This uses the manager of your custom api.User
-        user = User.objects.create_user(
-            username=username, 
-            password=password, 
-            email=email
-        )
+        try:
+            # Create the User instance using the Custom Manager
+            user = User.objects.create_user(
+                email=email,
+                password=password, 
+                firstname=firstname,
+                lastname=lastname
+            )
 
-        sendotp(user.email)
+            # Verification Flow: Trigger the OTP generation
+            sendotp(user)
+            
+            # Authorization: Generate token for immediate session access (optional)
+            token, _ = Token.objects.get_or_create(user=user)
+
+            return Response({
+                "message": "Registration successful. Please verify your email.",
+                "token": token.key,
+                "user_id": str(user.id),
+                "email": user.email
+            }, status=status.HTTP_201_CREATED)
+            
+        except Exception as e:
+            return Response(
+                {"error": "Registration failed", "details": str(e)},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+
+
+class EmailAuthTokenSerializer(AuthTokenSerializer):
+    """
+    Conventional Practice: Overriding the default AuthTokenSerializer 
+    to use 'email' instead of 'username' for the Login view.
+    """
+    username = None 
+    email = serializers.EmailField()
+
+    def validate(self, attrs):
+        email = attrs.get('email')
+        password = attrs.get('password')
+
+        if email and password:
+            user = authenticate(
+                request=self.context.get('request'),
+                email=email, 
+                password=password
+            )
+            if not user:
+                raise serializers.ValidationError(
+                    'Unable to log in with provided credentials.', 
+                    code='authorization'
+                )
+        else:
+            raise serializers.ValidationError(
+                'Must include "email" and "password".', 
+                code='authorization'
+            )
+
+        attrs['user'] = user
+        return attrs
+
+
+class VerifyOTP(ObtainAuthToken):
+
+    permission_classes = [AllowAny]
+    def post(self, request):
+        # response = super(VerifyOTP, self).post(request)
+        # token_key = Token.objects.get(key=response.data['token'])
+        token_key = request.data.get("token")
+        otp_value = request.data.get("otp")
+
+        if not token_key or not otp_value:
+            return Response(
+                {"error": "Token and OTP required"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
         
-        # Generate token for the new UUID-based User
-        token, _ = Token.objects.get_or_create(user=user)
 
-        return Response({
-            "token": token.key,
-            "user_id": str(user.id), # Explicitly cast UUID to string
-            "username": user.username
-        }, status=status.HTTP_201_CREATED)
+        try:
+            token = Token.objects.get(key=token_key)
+            user = token.user
+        except Token.DoesNotExist:
+            return Response(
+                {"error": "Invalid token"},
+                status=status.HTTP_401_UNAUTHORIZED
+            )
 
-class VerifyOTP(views.APIView):
-    def post(self, req):
-        otp = req.data.get('otp')
-        isexists= OTP.objects.filter(otp= otp).exists()
-        User.objects.filter()
+        otp_obj = OTP.objects.filter(user=user, otp=otp_value).first()
 
-        User.objects.get(username=req.data.get('email'))
+        if not otp_obj or not otp_obj.is_valid():
+            return Response(
+        {"error": "Invalid or expired OTP"},
+        status=status.HTTP_400_BAD_REQUEST
+    )
 
-        token, _ = Token.objects.get_or_create(user=user)
+        user.isEmailVerified = True
+        user.save()
 
-        return Response({
-            "token": token.key,
-            "user_id": str(user.id), # Explicitly cast UUID to string
-            "username": user.username
-        }, status=status.HTTP_201_CREATED)
+        otp_obj.delete()
 
+        return Response({"message": "Email verified successfully"})
 
 class LoginView(ObtainAuthToken):
     """
-    Standard DRF view to exchange credentials for a token.
-    Updated to handle the swapped UUID User model.
+    CONVENTIONAL: Overriding the login logic to use Email and enforce Verification.
     """
+    serializer_class = EmailAuthTokenSerializer
+
     def post(self, request, *args, **kwargs):
-        response = super(LoginView, self).post(request, *args, **kwargs)
-        # Retrieve the user via the token to access the UUID 'id' field
-        token = Token.objects.get(key=response.data['token'])
+        # EASY SOLUTION: Manually initialize and validate the custom serializer
+        # This prevents the parent ObtainAuthToken from looking for a 'username'
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = serializer.validated_data['user']
+
+        # Enforce Email Verification logic
+        if not user.isEmailVerified:
+             return Response(
+                 {"error": "Please verify your email with the OTP sent."}, 
+                 status=status.HTTP_403_FORBIDDEN
+             )
+
+        token, _ = Token.objects.get_or_create(user=user)
         return Response({
             'token': token.key,
-            'user_id': str(token.user.id),
-            'username': token.user.username
-        })
-
+            'user_id': str(user.id),
+            'email': user.email
+        }, status=status.HTTP_200_OK)
 
 class ExamListView(generics.ListAPIView):
 
