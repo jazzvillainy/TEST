@@ -2,9 +2,16 @@ import uuid
 from django.db import models
 from django.contrib.auth.models import User, AbstractUser
 
+class OTP(models.Model):
+      otp = models.IntegerField(max_length=5)
+
 class User(AbstractUser):
     # Overriding the default ID with a UUID
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    firstName = models.CharField(max_length=100)
+    lastName = models.CharField(max_length=100)
+    isEmailVerified = models.BooleanField(default=False)
+    generatedtoken = models.ForeignKey(OTP)
 
 
 class Exam(models.Model):
@@ -15,6 +22,7 @@ class Exam(models.Model):
     duration = models.PositiveIntegerField(help_text="Duration in minutes")
     metadata = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
 
     def __str__(self):
         return self.title
@@ -34,6 +42,9 @@ class Question(models.Model):
 
     def __str__(self):
         return f"{self.question_type} - {self.text[:50]}"
+
+
+      
 
 class Choice(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

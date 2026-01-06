@@ -8,24 +8,22 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.authtoken.models import Token
 from rest_framework.authtoken.views import ObtainAuthToken
+from .models import User, Exam, Question, Submission, OTP
+from .serializers import ExamSerializer, SubmissionSerializer, SubmissionDetailSerializer
+from djangomailer import sendotp
 
 
-# --- AI Configuration ---
-# Conventional: Using the specific supported model for text generation
+# AI Configuration
 GEMINI_MODEL_ID = "gemini-2.5-flash-preview-09-2025"
-# The API key is provided by the execution environment
+# remember the API key is provided by the execution environment different from node js
 x = os.environ.get("GEMINI_API_KEY")
 genai.configure(api_key=x) 
 ai_model = genai.GenerativeModel(GEMINI_MODEL_ID)
 
 
 
-# CONVENTIONAL: Always import your Custom User from your local models 
-# when AUTH_USER_MODEL is swapped to avoid AttributeErrors.
-from .models import User, Exam, Question, Submission
-from .serializers import ExamSerializer, SubmissionSerializer, SubmissionDetailSerializer
 
-# --- AUTHENTICATION VIEWS ---
+
 
 class RegisterView(views.APIView):
     """
@@ -38,12 +36,20 @@ class RegisterView(views.APIView):
         username = request.data.get('username')
         password = request.data.get('password')
         email = request.data.get('email', '')
+        firstname = request.data.get('firstname', '')
+        lastname = request.data.get('lastname', '')
 
         if not username or not password:
             return Response(
                 {"error": "Username and password are required"}, 
                 status=status.HTTP_400_BAD_REQUEST
             )
+        if not firstname or not lastname:
+            return Response(
+                 {"error": "first and last names required"}, 
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
 
         if User.objects.filter(username=username).exists():
             return Response(
@@ -58,6 +64,8 @@ class RegisterView(views.APIView):
             password=password, 
             email=email
         )
+
+        sendotp(user.email)
         
         # Generate token for the new UUID-based User
         token, _ = Token.objects.get_or_create(user=user)
@@ -67,6 +75,23 @@ class RegisterView(views.APIView):
             "user_id": str(user.id), # Explicitly cast UUID to string
             "username": user.username
         }, status=status.HTTP_201_CREATED)
+
+class VerifyOTP(views.APIView):
+    def post(self, req):
+        otp = req.data.get('otp')
+        isexists= OTP.objects.filter(otp= otp).exists()
+        User.objects.filter()
+
+        User.objects.get(username=req.data.get('email'))
+
+        token, _ = Token.objects.get_or_create(user=user)
+
+        return Response({
+            "token": token.key,
+            "user_id": str(user.id), # Explicitly cast UUID to string
+            "username": user.username
+        }, status=status.HTTP_201_CREATED)
+
 
 class LoginView(ObtainAuthToken):
     """
@@ -84,28 +109,24 @@ class LoginView(ObtainAuthToken):
         })
 
 
-# --- EXAM VIEWS ---
-
 class ExamListView(generics.ListAPIView):
-    """
-    Returns a list of all available Exams.
-    """
+
     queryset = Exam.objects.all()
     serializer_class = ExamSerializer
     permission_classes = [AllowAny]
 
 class ExamDetailView(generics.RetrieveAPIView):
-    """
-    Returns a single Exam with all its nested Questions and Choices.
-    """
+    
+   # Returns a single Exam with all its nested Questions and Choices.
+    
     queryset = Exam.objects.all()
     serializer_class = ExamSerializer
     permission_classes = [AllowAny]
 
 class SubmissionDetailView(generics.RetrieveAPIView):
+    permission_classes = [IsAuthenticated]
     queryset = Submission.objects.all()
     serializer_class = SubmissionDetailSerializer
-    permission_classes = [IsAuthenticated]
 
 class SubmitExamView(views.APIView):
     permission_classes = [IsAuthenticated]
@@ -126,20 +147,20 @@ class SubmitExamView(views.APIView):
             with transaction.atomic():
                 for question in questions:
                     total_possible += question.point_value
-                    # Student answers are keyed by Question UUID as a string
+
                     student_answer = student_answers.get(str(question.id), "")
 
-                    # 1. Automated grading for Objective (OBJ) questions
+                    # its obvious that this one is automated grading for Objective (OBJ) questions
                     if question.question_type == 'OBJ':
                         if student_answer and str(student_answer).strip().lower() == str(question.correct_answer).strip().lower():
                             total_score += question.point_value
 
-                    # 2. AI-assisted grading for Essay (ESSAY) questions
+                    # llm grading for the win
                     elif question.question_type == 'ESSAY':
                         if not student_answer or not str(student_answer).strip():
                             continue
                         
-                        # Grade using Gemini with Retry logic
+                        # Grade using Gemini with Retry logic 
                         is_correct = self.grade_essay_with_backoff(
                             question.text, 
                             question.correct_answer, 
@@ -149,7 +170,7 @@ class SubmitExamView(views.APIView):
                         if is_correct:
                             total_score += question.point_value
 
-                # Grade as a percentage
+            
                 final_grade = (total_score / total_possible) * 100 if total_possible > 0 else 0
 
                 # Save the submission record
@@ -170,7 +191,7 @@ class SubmitExamView(views.APIView):
 
         except Exception as e:
             # If AI fails after all retries, the transaction rolls back 
-            # and no Submission record is saved.
+          
             return Response({
                 "error": "Automated grading service encountered a network error. Please try again.",
                 "details": str(e)
