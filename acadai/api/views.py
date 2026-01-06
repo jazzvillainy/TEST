@@ -8,8 +8,8 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.authtoken.models import Token
 from rest_framework.authtoken.views import ObtainAuthToken
-from .models import User, Exam, Question, Submission, OTP
-from .serializers import ExamSerializer, SubmissionSerializer, SubmissionDetailSerializer
+from .models import User, Exam, Submission, OTP
+from .serializers import ExamSerializer, SubmissionDetailSerializer
 from .djangomailer import sendotp
 from rest_framework.authtoken.serializers import AuthTokenSerializer
 from rest_framework import serializers
@@ -28,9 +28,9 @@ ai_model = genai.GenerativeModel(GEMINI_MODEL_ID)
 
 
 class RegisterView(views.APIView):
-    """
-    CONVENTIONAL: Handles user registration using the Email-based Custom UUID User model.
-    """
+  
+    #CONVENTIONAL: Handles user registration using the Email-based Custom UUID User model.
+
     permission_classes = [AllowAny]
 
     def post(self, request):
@@ -89,10 +89,8 @@ class RegisterView(views.APIView):
 
 
 class EmailAuthTokenSerializer(AuthTokenSerializer):
-    """
-    Conventional Practice: Overriding the default AuthTokenSerializer 
-    to use 'email' instead of 'username' for the Login view.
-    """
+    # override the default AuthTokenSerializer to use email instead of username
+    
     username = None 
     email = serializers.EmailField()
 
@@ -168,8 +166,7 @@ class LoginView(ObtainAuthToken):
     serializer_class = EmailAuthTokenSerializer
 
     def post(self, request, *args, **kwargs):
-        # EASY SOLUTION: Manually initialize and validate the custom serializer
-        # This prevents the parent ObtainAuthToken from looking for a 'username'
+        
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.validated_data['user']

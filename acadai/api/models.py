@@ -5,10 +5,7 @@ from django.utils import timezone
 from datetime import timedelta
 
 class UserManager(BaseUserManager):
-    """
-    Conventional Practice: A custom manager is required when removing 
-    the 'username' field to handle user creation via email.
-    """
+   
     def create_user(self, email, password=None, **extra_fields):
         if not email:
             raise ValueError("The Email field must be set")
